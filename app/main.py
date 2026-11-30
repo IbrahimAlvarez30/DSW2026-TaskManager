@@ -97,6 +97,14 @@ async def get_tasks(
     ] = None,
     status: TaskStatus | None = None,
     priority: TaskPriority | None = None,
+    assignee: Annotated[
+        str | None,
+        Query(
+            min_length=3,
+            max_length=30,
+            description="Filter tasks assigned to a specific username",
+        ),
+    ] = None,
     search: Annotated[
         str | None,
         Query(max_length=50, description="Case-insensitive search by task title"),
@@ -120,6 +128,9 @@ async def get_tasks(
 
     if priority:
         filtered_tasks = [t for t in filtered_tasks if t["priority"] == priority]
+
+    if assignee:
+        filtered_tasks = [t for t in filtered_tasks if assignee in t["assignees"]]
 
     if search:
         search_lower = search.lower()
@@ -163,3 +174,23 @@ async def get_tasks_by_project(project_id: ProjectIdPath) -> list[dict]:
         )
 
     return [task for task in TASKS if task["project_id"] == project_id]
+
+
+@app.get("/tasks/{task_id}/dependencies", tags=["Tasks"])
+async def get_tasks_dependencies(task_id: TaskIdPath) -> list[dict]:
+    """List of tasks that task id depends on."""
+    for task in TASKS:
+        if task["id"] == task_id:
+            if task["is_start_node"]:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Task with id {task_id} is a start node",
+                )
+            dependencies_id = task["depends_on"]
+            return [t for t in TASKS if t["id"] in dependencies_id]
+
+    # Si termina el bucle sin éxito, lanzamos un error HTTP 404 en formato JSON
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"Task with id {task_id} not found",
+    )
