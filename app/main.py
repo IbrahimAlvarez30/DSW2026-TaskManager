@@ -1,27 +1,14 @@
+from datatime import datetime, timezone
 from typing import Annotated
 from fastapi import FastAPI, HTTPException, Path, Query, status
-from enum import StrEnum
+
+from app.schemas import TaskCreate, TaskPriority, TaskPublic, TaskStatus, TaskUpdate
 
 app = FastAPI(
     title="TaskFlow RESTful API",
     description="Project and sequential task workflow management API with dependencies and PDF attachments.",
     version="1.0.0",
 )
-
-
-# --- ENUMERACIONES (Inglés técnico) ---
-class TaskStatus(StrEnum):
-    PENDING = "pending"
-    IN_PROGRESS = "in_progress"
-    COMPLETED = "completed"
-    BLOCKED = "blocked"
-
-
-class TaskPriority(StrEnum):
-    LOW = "low"
-    MEDIUM = "medium"
-    HIGH = "high"
-
 
 # --- DATOS INICIALES EN MEMORIA (Proyectos 1:N Tareas, y Dependencias entre Tareas) ---
 PROJECTS = [
@@ -224,4 +211,29 @@ async def is_task_ready(task_id: TaskIdPath) -> dict:
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
         detail=f"Task with id {task_id} not found",
+    )
+
+
+@app.post(
+    "/tasks",
+    tags=["Tasks"],
+    response_model=TaskPublic,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_task(task_id: TaskCreate) -> dict:
+    """Create a new task in pending status and assign a server-generated ID."""
+    new_id = max((t["id"] for t in TASKS), default=0) + 1
+
+    # Convertimos el DTO de entrada a diccionario y añadimos los campos del servidor
+    new_task = {
+        **task_id.model_dump(),
+        "id": new_id,
+        "status": TaskStatus.PENDING,
+        "created_at": datetime.now(timezone.utc),
+        "attachments": [],
+        "_internal_audit": "CONFIDENTIAL_AUTO",
+    }
+    TASKS.append(new_task)
+    return (
+        new_task  # FastAPI filtra "_internal_audit" gracias a response_model=TaskPublic
     )
