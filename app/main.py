@@ -194,3 +194,34 @@ async def get_tasks_dependencies(task_id: TaskIdPath) -> list[dict]:
         status_code=status.HTTP_404_NOT_FOUND,
         detail=f"Task with id {task_id} not found",
     )
+
+
+@app.get("/tasks/{task_id}/readiness", tags=["Tasks"])
+async def is_task_ready(task_id: TaskIdPath) -> dict:
+    """Return if the task is ready to start (All tasks that depends are completed)"""
+    can_start = True
+    blocking_task_ids = []
+    for task in TASKS:
+        if task["id"] == task_id:
+            if not task["is_start_node"]:
+                dependencies_id = task["depends_on"]
+                for task_dep in TASKS:
+                    if (
+                        task_dep["id"] in dependencies_id
+                        and task_dep["status"] != "completed"
+                    ):
+                        can_start = False
+                        blocking_task_ids.append(task_dep["id"])
+
+            return {
+                "task_id": task_id,
+                "title": task["title"],
+                "can_start": can_start,
+                "blocking_task_ids": blocking_task_ids,
+            }
+
+    # Si termina el bucle sin éxito, lanzamos un error HTTP 404 en formato JSON
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"Task with id {task_id} not found",
+    )
