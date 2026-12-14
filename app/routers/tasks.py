@@ -1,23 +1,15 @@
 from datetime import datetime, timezone
 from typing import Annotated
 from fastapi import APIRouter, HTTPException, Path, Query, status
-from app.mock_db import TASKS
+from app.mock_db import TASKS, PROJECTS
 from app.schemas import TaskPriority, TaskStatus, TaskCreate, TaskPublic, TaskUpdate
+from app.annotates import TaskIdPath, ProjectIdPath
 
 router = APIRouter(
     prefix="/tasks",
     tags=["Tasks"],
     responses={404: {"description": "Task not found"}},
 )
-
-TaskIdPath = Annotated[
-    int,
-    Path(
-        gt=0,
-        title="Task ID",
-        description="Unique positive integer identifier of the task",
-    ),
-]
 
 
 @router.get("", response_model=list[TaskPublic])
@@ -217,3 +209,17 @@ async def delete_task(task_id: TaskIdPath) -> None:
         status_code=status.HTTP_404_NOT_FOUND,
         detail=f"Task with id {task_id} not found",
     )
+
+
+@router.get("/projects/{project_id}/tasks")
+async def get_tasks_by_project(project_id: ProjectIdPath) -> list[dict]:
+    """List all tasks belonging to a specific project ID."""
+    # Primero verificamos si el proyecto padre existe
+    project_exists = any(p["id"] == project_id for p in PROJECTS)
+    if not project_exists:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project with id {project_id} not found",
+        )
+
+    return [task for task in TASKS if task["project_id"] == project_id]
